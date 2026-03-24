@@ -510,9 +510,6 @@ MCP server need to be integreated in app.ts
 
 In app.ts, import the popular movies and also need to create MCP server
 
-follow from this simpleSseServer ts from this url
-`[`simpleSseServer`](https://github.com/modelcontextprotocol/typescript-sdk/blob/v1.x/src/examples/server/simpleSseServer.ts)
-
 ```ts
 import { popularMoviesTool } from "./tools.ts";
 ```
