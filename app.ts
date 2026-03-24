@@ -1,9 +1,15 @@
-import { Request, Response } from "express";
+import express, { Request, Response } from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
-import * as z from "zod/v4";
-import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express.js";
+
+import {
+  registerPopularMoviesTool,
+  registerNowPlayingMoviesTool,
+  registerMovieDetailsTool,
+  registerMovieCreditsTool,
+  registerSearchMoviesTool,
+} from "./tools";
 
 /**
  * This example server demonstrates the deprecated HTTP+SSE transport
@@ -15,73 +21,23 @@ import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express.js
  *
  */
 
-// Create an MCP server instance
+// Create MCP server factory
 const getServer = () => {
   const server = new McpServer(
     {
-      name: "simple-sse-server",
+      name: "mcp-movie-server",
       version: "1.0.0",
     },
     { capabilities: { logging: {} } },
   );
 
-  server.registerTool(
-    "start-notification-stream",
-    {
-      description: "Starts sending periodic notifications",
-      inputSchema: {
-        interval: z
-          .number()
-          .describe("Interval in milliseconds between notifications")
-          .default(1000),
-        count: z
-          .number()
-          .describe("Number of notifications to send")
-          .default(10),
-      },
-    },
-    async ({ interval, count }, extra): Promise<CallToolResult> => {
-      const sleep = (ms: number) =>
-        new Promise((resolve) => setTimeout(resolve, ms));
-      let counter = 0;
+  // Register all movie tools
+  registerPopularMoviesTool(server);
+  registerNowPlayingMoviesTool(server);
+  registerMovieDetailsTool(server);
+  registerMovieCreditsTool(server);
+  registerSearchMoviesTool(server);
 
-      // Send the initial notification
-      await server.sendLoggingMessage(
-        {
-          level: "info",
-          data: `Starting notification stream with ${count} messages every ${interval}ms`,
-        },
-        extra.sessionId,
-      );
-
-      // Send periodic notifications
-      while (counter < count) {
-        counter++;
-        await sleep(interval);
-
-        try {
-          await server.sendLoggingMessage(
-            {
-              level: "info",
-              data: `Notification #${counter} at ${new Date().toISOString()}`,
-            },
-            extra.sessionId,
-          );
-        } catch (error) {
-          console.error("Error sending notification:", error);
-        }
-      }
-
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Completed sending ${count} notifications every ${interval}ms`,
-          },
-        ],
-      };
-    },
-  );
   return server;
 };
 
@@ -92,11 +48,10 @@ const transports: Record<string, SSEServerTransport> = {};
 
 // SSE endpoint for establishing the stream
 app.get("/mcp", async (req: Request, res: Response) => {
-  console.log("Received GET request to /sse (establishing SSE stream)");
+  console.log("Received GET request to /mcp (establishing SSE stream)");
 
   try {
     // Create a new SSE transport for the client
-    // The endpoint for POST messages is '/messages'
     const transport = new SSEServerTransport("/messages", res);
 
     // Store the transport by session ID
@@ -127,7 +82,6 @@ app.post("/messages", async (req: Request, res: Response) => {
   console.log("Received POST request to /messages");
 
   // Extract session ID from URL query parameter
-  // In the SSE protocol, this is added by the client based on the endpoint event
   const sessionId = req.query.sessionId as string | undefined;
 
   if (!sessionId) {
@@ -154,6 +108,11 @@ app.post("/messages", async (req: Request, res: Response) => {
   }
 });
 
+// Health check endpoint
+app.get("/health", (req: Request, res: Response) => {
+  res.json({ status: "ok", server: "mcp-movie-server" });
+});
+
 // Start the server
 const PORT = 3000;
 app.listen(PORT, (error) => {
@@ -161,9 +120,9 @@ app.listen(PORT, (error) => {
     console.error("Failed to start server:", error);
     process.exit(1);
   }
-  console.log(
-    `Simple SSE Server (deprecated protocol version 2024-11-05) listening on port ${PORT}`,
-  );
+  console.log(`MCP Movie Server listening on port ${PORT}`);
+  console.log(`SSE endpoint: http://localhost:${PORT}/mcp`);
+  console.log(`Messages endpoint: http://localhost:${PORT}/messages`);
 });
 
 // Handle server shutdown
